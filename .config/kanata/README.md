@@ -12,24 +12,28 @@ Task Scheduler entry (documented in the HTML guide). macOS uses Karabiner instea
    sudo pacman -S kanata      # or: yay -S kanata-bin   or: cargo install kanata
    ```
 
-2. **Grant uinput access** (so a user service can create a virtual keyboard).
-   The udev rule is tracked here as `99-uinput.rules` — copy it into place:
+2. **Grant uinput access.** The udev rule is tracked here as `99-uinput.rules`:
    ```sh
    echo uinput | sudo tee /etc/modules-load.d/uinput.conf
    sudo modprobe uinput
    sudo cp ~/.config/kanata/99-uinput.rules /etc/udev/rules.d/
-   sudo usermod -aG input "$USER"
-   sudo udevadm control --reload-rules && sudo udevadm trigger
+   sudo chgrp input /dev/uinput && sudo chmod 660 /dev/uinput
    ```
-   Log out and back in so the new `input` group membership takes effect.
 
-3. **Enable the user service** (the unit is tracked at
-   `~/.config/systemd/user/kanata.service`, so it's already in place):
+3. **Install the system service.** kanata runs as a systemd `DynamicUser` with
+   `input` as a supplementary group. Your login user does **not** need to be in
+   `input`: Omarchy 4.0.1 (migration `1787865477`) removes that membership on purpose,
+   because it lets any process you run read every keystroke. The unit is tracked here
+   as `kanata.service`. It reads `kanata.kbd` from this folder via `LoadCredential`,
+   so edit it in place and then `sudo systemctl restart kanata`.
    ```sh
-   systemctl --user daemon-reload
-   systemctl --user enable --now kanata.service
-   systemctl --user status kanata     # verify it's running
+   sudo cp ~/.config/kanata/kanata.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now kanata.service
+   systemctl status kanata     # verify it's running
    ```
+   (Until 2026-10-16 this was a `systemctl --user` service that relied on the
+   `input` group; that unit is gone.)
 
 4. **Test:** tap Caps → Esc; hold Caps + a → Ctrl-a (tmux prefix).
 
@@ -52,13 +56,14 @@ only applies when the `uinput` module is *loaded*. If the module is already load
 `/dev/uinput` node — you must fix the live node by hand, or reboot. Verify with
 `ls -l /dev/uinput`; it should read `crw-rw---- root input`, not `root root`.
 
-kanata retries every 2s, so it comes back on its own once permissions are right.
+Check `ls /etc/systemd/system/kanata.service` too; if an upgrade wiped `/etc` units,
+repeat step 3. kanata retries every 2s, so it comes back on its own once permissions are right.
 
 ### Notes
 - Works under Wayland/Hyprland (Omarchy): kanata operates at the evdev/uinput
   layer, below the compositor.
-- If installed via cargo, edit `ExecStart` in `kanata.service` to
-  `%h/.cargo/bin/kanata`.
+- If installed via cargo, edit `ExecStart` in `kanata.service` to the cargo binary
+  path (a DynamicUser can't read `~`, so copy the binary to `/usr/local/bin` first).
 - Quick manual run without the service: `sudo kanata --cfg ~/.config/kanata/kanata.kbd`.
 - Escape hatch if kanata ever wedges the keyboard: **lctl+spc+esc** force-exits it
   (pre-remap keys, i.e. the real left Ctrl — not Caps).
