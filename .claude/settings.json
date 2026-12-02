@@ -34,7 +34,7 @@
     "ddc": {
       "source": {
         "source": "directory",
-        "path": "/home/ddecastro/workspace/github.com/mindless-scribbles/claude-project-templates"
+        "path": "~/workspace/github.com/mindless-scribbles/claude-project-templates"
       }
     }
   },
